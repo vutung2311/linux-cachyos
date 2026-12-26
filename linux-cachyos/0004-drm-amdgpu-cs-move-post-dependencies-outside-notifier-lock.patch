@@ -1,0 +1,34 @@
+From: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+Subject: [PATCH 2/4] drm/amdgpu: move amdgpu_cs_post_dependencies outside notifier_lock
+
+amdgpu_cs_post_dependencies() only touches p->post_deps[i] and the already
+refcounted p->fence. Moving it after mutex_unlock(&p->adev->notifier_lock)
+shortens the global notifier_lock critical section and removes syncobj
+locking from underneath it.
+
+Signed-off-by: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+@@ -1370,7 +1370,6 @@ static int amdgpu_cs_submit(struct amdgpu_cs_parser *p,
+ 
+ 	seq = amdgpu_ctx_add_fence(p->ctx, p->entities[p->gang_leader_idx],
+ 				   p->fence);
+-	amdgpu_cs_post_dependencies(p);
+ 
+ 	if ((leader->preamble_status & AMDGPU_PREAMBLE_IB_PRESENT) &&
+ 	    !p->ctx->preamble_presented) {
+@@ -1392,6 +1391,7 @@ static int amdgpu_cs_submit(struct amdgpu_cs_parser *p,
+ 	amdgpu_vm_move_to_lru_tail(p->adev, &fpriv->vm);
+ 
+ 	mutex_unlock(&p->adev->notifier_lock);
++	amdgpu_cs_post_dependencies(p);
+ 	return 0;
+ }
+ 
+-- 
+2.47.0

@@ -1,0 +1,82 @@
+From: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+Subject: [PATCH 1/4] drm/amdgpu: fast-path enforce_isolation checks without locking
+
+When enforce_isolation is disabled (the common gaming default), ring
+begin_use/end_use still acquire adev->enforce_isolation_mutex three times
+per ring activation solely to check adev->enforce_isolation[idx].
+
+Use READ_ONCE/WRITE_ONCE for a lock-free fast-path check before acquiring
+enforce_isolation_mutex in amdgpu_gfx_enforce_isolation_wait_for_kfd(),
+amdgpu_gfx_enforce_isolation_ring_begin_use(), and
+amdgpu_gfx_enforce_isolation_ring_end_use().
+
+Signed-off-by: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.c | 19 ++++++++++++++-----
+ 1 file changed, 14 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.c
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.c
+@@ -2009,22 +2009,22 @@ static ssize_t amdgpu_gfx_set_enforce_isolation(struct device *dev,
+ 		switch (partition_values[i]) {
+ 		case 0:
+ 		default:
+-			adev->enforce_isolation[i] = AMDGPU_ENFORCE_ISOLATION_DISABLE;
++			WRITE_ONCE(adev->enforce_isolation[i], AMDGPU_ENFORCE_ISOLATION_DISABLE);
+ 			break;
+ 		case 1:
+-			adev->enforce_isolation[i] =
+-				AMDGPU_ENFORCE_ISOLATION_ENABLE;
++			WRITE_ONCE(adev->enforce_isolation[i],
++				   AMDGPU_ENFORCE_ISOLATION_ENABLE);
+ 			break;
+ 		case 2:
+-			adev->enforce_isolation[i] =
+-				AMDGPU_ENFORCE_ISOLATION_ENABLE_LEGACY;
++			WRITE_ONCE(adev->enforce_isolation[i],
++				   AMDGPU_ENFORCE_ISOLATION_ENABLE_LEGACY);
+ 			break;
+ 		case 3:
+-			adev->enforce_isolation[i] =
+-				AMDGPU_ENFORCE_ISOLATION_NO_CLEANER_SHADER;
++			WRITE_ONCE(adev->enforce_isolation[i],
++				   AMDGPU_ENFORCE_ISOLATION_NO_CLEANER_SHADER);
+ 			break;
+ 		}
+ 	}
+ 	mutex_unlock(&adev->enforce_isolation_mutex);
+ 
+ 	amdgpu_mes_update_enforce_isolation(adev);
+@@ -2640,6 +2640,9 @@ amdgpu_gfx_enforce_isolation_wait_for_kfd(struct amdgpu_device *adev,
+ 	unsigned long cjiffies;
+ 	bool wait = false;
+ 
++	if (READ_ONCE(adev->enforce_isolation[idx]) != AMDGPU_ENFORCE_ISOLATION_ENABLE)
++		return;
++
+ 	mutex_lock(&adev->enforce_isolation_mutex);
+ 	if (adev->enforce_isolation[idx] == AMDGPU_ENFORCE_ISOLATION_ENABLE) {
+ 		/* set the initial values if nothing is set */
+@@ -2707,6 +2710,9 @@ void amdgpu_gfx_enforce_isolation_ring_begin_use(struct amdgpu_ring *ring)
+ 	if (idx >= MAX_XCP)
+ 		return;
+ 
++	if (READ_ONCE(adev->enforce_isolation[idx]) != AMDGPU_ENFORCE_ISOLATION_ENABLE)
++		return;
++
+ 	/* Don't submit more work until KFD has had some time */
+ 	amdgpu_gfx_enforce_isolation_wait_for_kfd(adev, idx);
+ 
+@@ -2743,6 +2749,9 @@ void amdgpu_gfx_enforce_isolation_ring_end_use(struct amdgpu_ring *ring)
+ 	if (idx >= MAX_XCP)
+ 		return;
+ 
++	if (READ_ONCE(adev->enforce_isolation[idx]) != AMDGPU_ENFORCE_ISOLATION_ENABLE)
++		return;
++
+ 	mutex_lock(&adev->enforce_isolation_mutex);
+ 	if (adev->enforce_isolation[idx] == AMDGPU_ENFORCE_ISOLATION_ENABLE) {
+ 		if (adev->kfd.init_complete)
+-- 
+2.47.0

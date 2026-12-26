@@ -1,0 +1,29 @@
+From: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+Subject: [PATCH 4/4] drm/sched: use WQ_HIGHPRI for GPU scheduler submit workqueue
+
+Keep ordered GPU scheduler job submission/freeing work responsive under
+heavy CPU contention (e.g., shader compilation during gaming) while
+retaining WQ_MEM_RECLAIM and ordered execution guarantees.
+
+Signed-off-by: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+---
+ drivers/gpu/drm/scheduler/sched_main.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/scheduler/sched_main.c b/drivers/gpu/drm/scheduler/sched_main.c
+--- a/drivers/gpu/drm/scheduler/sched_main.c
++++ b/drivers/gpu/drm/scheduler/sched_main.c
+@@ -1084,9 +1084,9 @@ static struct workqueue_struct *drm_sched_alloc_wq(const char *name)
+ 	 * allocated submit_wq.
+ 	 */
+ 
+-	return alloc_ordered_workqueue_lockdep_map(name, WQ_MEM_RECLAIM, &map);
++	return alloc_ordered_workqueue_lockdep_map(name, WQ_MEM_RECLAIM | WQ_HIGHPRI, &map);
+ #else
+-	return alloc_ordered_workqueue(name, WQ_MEM_RECLAIM);
++	return alloc_ordered_workqueue(name, WQ_MEM_RECLAIM | WQ_HIGHPRI);
+ #endif
+ }
+ 
+-- 
+2.47.0

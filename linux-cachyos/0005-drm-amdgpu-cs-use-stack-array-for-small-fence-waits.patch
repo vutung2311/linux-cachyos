@@ -1,0 +1,51 @@
+From: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+Subject: [PATCH 3/4] drm/amdgpu: use stack array for small WAIT_FENCES ioctls
+
+Avoid heap allocation and freeing overhead in amdgpu_cs_wait_any_fence()
+for the common case of waiting on 8 or fewer fences.
+
+Signed-off-by: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+@@ -1713,16 +1713,20 @@ static int amdgpu_cs_wait_any_fence(struct amdgpu_device *adev,
+ {
+ 	unsigned long timeout = amdgpu_gem_timeout(wait->in.timeout_ns);
+ 	uint32_t fence_count = wait->in.fence_count;
++	struct dma_fence *stack_array[8] = {};
+ 	uint32_t first = ~0;
+ 	struct dma_fence **array;
+ 	unsigned int i;
+ 	long r;
+ 
+ 	/* Prepare the fence array */
+-	array = kzalloc_objs(struct dma_fence *, fence_count);
++	if (fence_count <= ARRAY_SIZE(stack_array)) {
++		array = stack_array;
++	} else {
++		array = kzalloc_objs(struct dma_fence *, fence_count);
++		if (array == NULL)
++			return -ENOMEM;
++	}
+-
+-	if (array == NULL)
+-		return -ENOMEM;
+ 
+ 	for (i = 0; i < fence_count; i++) {
+ 		struct dma_fence *fence;
+@@ -1758,7 +1762,8 @@ static int amdgpu_cs_wait_any_fence(struct amdgpu_device *adev,
+ err_free_fence_array:
+ 	for (i = 0; i < fence_count; i++)
+ 		dma_fence_put(array[i]);
+-	kfree(array);
++	if (array != stack_array)
++		kfree(array);
+ 
+ 	return r;
+ }
+-- 
+2.47.0
