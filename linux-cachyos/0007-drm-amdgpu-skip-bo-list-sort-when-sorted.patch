@@ -1,0 +1,46 @@
+From: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+Subject: [PATCH] drm/amdgpu: skip BO list sort when priorities are non-decreasing
+
+In gaming workloads most BOs share priority 0 (or non-decreasing priority).
+Track ordering while building the BO list and skip the O(n log n) heapsort
+and indirect comparator calls when entries are already priority-sorted.
+
+Signed-off-by: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+---
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_bo_list.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_bo_list.c
+@@ -66,6 +66,8 @@
+ 	unsigned last_entry = 0, first_userptr = num_entries;
+ 	struct amdgpu_bo_list_entry *array;
+ 	struct amdgpu_bo_list *list;
++	uint32_t prev_prio = 0;
++	bool needs_sort = false;
+ 	uint64_t total_size = 0;
+ 	unsigned i;
+ 	int r;
+@@ -109,6 +111,11 @@
+ 		entry->priority = min(info[i].bo_priority,
+ 				      AMDGPU_BO_LIST_MAX_PRIORITY);
+ 		entry->bo = bo;
++		if (!usermm) {
++			if (last_entry > 1 && entry->priority < prev_prio)
++				needs_sort = true;
++			prev_prio = entry->priority;
++		}
+ 
+ 		if (bo->preferred_domains == AMDGPU_GEM_DOMAIN_GDS)
+ 			list->gds_obj = bo;
+@@ -122,8 +129,9 @@
+ 	}
+ 
+ 	list->first_userptr = first_userptr;
+-	sort(array, last_entry, sizeof(struct amdgpu_bo_list_entry),
+-	     amdgpu_bo_list_entry_cmp, NULL);
++	if (needs_sort)
++		sort(array, last_entry, sizeof(struct amdgpu_bo_list_entry),
++		     amdgpu_bo_list_entry_cmp, NULL);
+ 
+ 	trace_amdgpu_cs_bo_status(list->num_entries, total_size);
+ 
+-- 
+2.47.0

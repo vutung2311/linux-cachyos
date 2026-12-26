@@ -1,0 +1,51 @@
+From: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+Subject: [PATCH] drm/amdgpu: skip sync and resv walk when vm_bo_update has no work
+
+amdgpu_cs_vm_handling() calls amdgpu_vm_bo_update() on every BO in the
+CS list even in steady state when !clear && !moved && !cleared &&
+invalids is empty. Fast-path to update_state and guard amdgpu_sync_free()
+with sync_init so vm_status list transitions stay intact without touching
+uninitialized stack memory.
+
+Signed-off-by: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+---
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
+@@ -1302,10 +1302,16 @@
+ 	bool flush_tlb = clear;
+ 	uint64_t vram_base;
+ 	uint64_t flags;
++	bool sync_init = false;
+ 	bool uncached;
+-	int r;
++	int r = 0;
++
++	if (!clear && !bo_va->base.moved && !bo_va->cleared &&
++	    list_empty(&bo_va->invalids))
++		goto update_state;
+ 
+ 	amdgpu_sync_create(&sync);
++	sync_init = true;
+ 	if (clear) {
+ 		mem = NULL;
+ 
+@@ -1406,6 +1412,7 @@
+ 			goto error_free;
+ 	}
+ 
++update_state:
+ 	/* If the BO is not in its preferred location add it back to
+ 	 * the evicted list so that it gets validated again on the
+ 	 * next command submission.
+@@ -1437,7 +1444,8 @@
+ 	}
+ 
+ error_free:
+-	amdgpu_sync_free(&sync);
++	if (sync_init)
++		amdgpu_sync_free(&sync);
+ 	return r;
+ }
+ 
+-- 
+2.47.0

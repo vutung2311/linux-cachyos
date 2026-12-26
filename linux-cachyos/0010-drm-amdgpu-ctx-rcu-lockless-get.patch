@@ -1,0 +1,56 @@
+From: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+Subject: [PATCH] drm/amdgpu: use RCU lockless lookup in amdgpu_ctx_get()
+
+Multi-threaded Vulkan/DXVK/vkd3d-proton games contend on xa_lock across
+submit and wait threads in amdgpu_ctx_get(). Defer the final kfree(ctx)
+with kfree_rcu() and use rcu_read_lock() + xa_load() +
+kref_get_unless_zero().
+
+Signed-off-by: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c | 9 +++++----
+ drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.h | 1 +
+ 2 files changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.h
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.h
+@@ -45,6 +45,7 @@ struct amdgpu_ctx_entity {
+ 
+ struct amdgpu_ctx {
+ 	struct kref			refcount;
++	struct rcu_head			rcu;
+ 	spinlock_t			ring_lock;
+ 	unsigned			reset_counter;
+ 	unsigned			reset_counter_query;
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c
+@@ -435,7 +435,7 @@ static void amdgpu_ctx_fini(struct kref *ref)
+ 		drm_dev_exit(idx);
+ 	}
+ 
+-	kfree(ctx);
++	kfree_rcu(ctx, rcu);
+ }
+ 
+ int amdgpu_ctx_get_entity(struct amdgpu_ctx *ctx, u32 hw_ip, u32 instance,
+@@ -728,11 +728,12 @@ struct amdgpu_ctx *amdgpu_ctx_get(struct amdgpu_fpriv *fpriv, uint32_t id)
+ 
+ 	mgr = &fpriv->ctx_mgr;
+ 
+-	xa_lock(&mgr->ctx_handles);
++	rcu_read_lock();
+ 	ctx = xa_load(&mgr->ctx_handles, id);
+-	if (ctx)
+-		kref_get(&ctx->refcount);
+-	xa_unlock(&mgr->ctx_handles);
++	if (ctx && !kref_get_unless_zero(&ctx->refcount))
++		ctx = NULL;
++	rcu_read_unlock();
++
+ 	return ctx;
+ }
+ 
+-- 
+2.47.0

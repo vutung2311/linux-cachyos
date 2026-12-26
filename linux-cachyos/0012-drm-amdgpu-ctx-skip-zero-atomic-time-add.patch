@@ -1,0 +1,35 @@
+From: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+Subject: [PATCH] drm/amdgpu: skip atomic64_add(0) in amdgpu_ctx_add_fence()
+
+Avoid issuing a locked atomic64_add(0, ...) cacheline RMW on the shared
+per-client time_spend[hw_ip] counter when the replaced fence slot is empty
+or has no timestamp recorded.
+
+Signed-off-by: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c
+@@ -755,10 +755,14 @@ uint64_t amdgpu_ctx_add_fence(struct amdgpu_ctx *ctx,
+ 	centity->sequence++;
+ 	spin_unlock(&ctx->ring_lock);
+ 
+-	atomic64_add(ktime_to_ns(amdgpu_ctx_fence_time(other)),
+-		     &ctx->mgr->time_spend[centity->hw_ip]);
++	if (other) {
++		ktime_t spend = amdgpu_ctx_fence_time(other);
+ 
+-	dma_fence_put(other);
++		if (spend)
++			atomic64_add(ktime_to_ns(spend),
++				     &ctx->mgr->time_spend[centity->hw_ip]);
++		dma_fence_put(other);
++	}
+ 	return seq;
+ }
+ 
+-- 
+2.47.0

@@ -1,0 +1,104 @@
+From: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+Subject: [PATCH] drm/amdgpu: use stack arrays for small CS chunk lists
+
+Eliminate two heap alloc/free pairs per CS ioctl for the common gaming
+case of 8 or fewer chunks by using stack storage for chunk_array (64 B)
+and p->chunks (128 B in struct amdgpu_cs_parser).
+
+Signed-off-by: RX 9070 XT GFX1201 Optimization Campaign <local@cachyos>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c | 28 +++++++++++++++++++-------
+ drivers/gpu/drm/amd/amdgpu/amdgpu_cs.h |  1 +
+ 2 files changed, 22 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.h
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.h
+@@ -52,6 +52,7 @@ struct amdgpu_cs_parser {
+ 	/* chunks */
+ 	unsigned		nchunks;
+ 	struct amdgpu_cs_chunk	*chunks;
++	struct amdgpu_cs_chunk	stack_chunks[8];
+ 
+ 	/* scheduler job objects */
+ 	unsigned int		gang_size;
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+@@ -187,6 +187,7 @@ static int amdgpu_cs_pass1(struct amdgpu_cs_parser *p,
+ 	struct amdgpu_fpriv *fpriv = p->filp->driver_priv;
+ 	unsigned int num_ibs[AMDGPU_CS_GANG_SIZE] = { };
+ 	struct amdgpu_vm *vm = &fpriv->vm;
++	uint64_t stack_chunk_array[8];
+ 	uint64_t *chunk_array;
+ 	uint32_t uf_offset = 0;
+ 	size_t size;
+@@ -199,14 +200,24 @@ static int amdgpu_cs_pass1(struct amdgpu_cs_parser *p,
+ 	if (cs->in.flags)
+ 		return -EINVAL;
+ 
+-	chunk_array = memdup_array_user(u64_to_user_ptr(cs->in.chunks),
+-					cs->in.num_chunks,
+-					sizeof(uint64_t));
+-	if (IS_ERR(chunk_array))
+-		return PTR_ERR(chunk_array);
++	if (cs->in.num_chunks <= ARRAY_SIZE(stack_chunk_array)) {
++		if (copy_from_user(stack_chunk_array,
++				   u64_to_user_ptr(cs->in.chunks),
++				   cs->in.num_chunks * sizeof(uint64_t)))
++			return -EFAULT;
++		chunk_array = stack_chunk_array;
++	} else {
++		chunk_array = memdup_array_user(u64_to_user_ptr(cs->in.chunks),
++						cs->in.num_chunks,
++						sizeof(uint64_t));
++		if (IS_ERR(chunk_array))
++			return PTR_ERR(chunk_array);
++	}
+ 
+ 	/* parser_fini() walks nchunks chunks, set it once they exist */
+-	p->chunks = kvmalloc_objs(struct amdgpu_cs_chunk, cs->in.num_chunks);
++	p->chunks = cs->in.num_chunks <= ARRAY_SIZE(p->stack_chunks) ?
++		p->stack_chunks :
++		kvmalloc_objs(struct amdgpu_cs_chunk, cs->in.num_chunks);
+ 	if (!p->chunks) {
+ 		ret = -ENOMEM;
+ 		goto free_chunk;
+@@ -342,7 +353,8 @@ static int amdgpu_cs_pass1(struct amdgpu_cs_parser *p,
+ 
+ 	if (p->uf_bo)
+ 		p->gang_leader->uf_addr = uf_offset;
+-	kvfree(chunk_array);
++	if (chunk_array != stack_chunk_array)
++		kvfree(chunk_array);
+ 
+ 	/* Use this opportunity to fill in task info for the vm */
+ 	amdgpu_vm_set_task_info(vm);
+@@ -354,11 +366,13 @@ free_all_kdata:
+ free_partial_kdata:
+ 	for (; i >= 0; i--)
+ 		kvfree(p->chunks[i].kdata);
+-	kvfree(p->chunks);
++	if (p->chunks != p->stack_chunks)
++		kvfree(p->chunks);
+ 	p->chunks = NULL;
+ 	p->nchunks = 0;
+ free_chunk:
+-	kvfree(chunk_array);
++	if (chunk_array != stack_chunk_array)
++		kvfree(chunk_array);
+ 
+ 	return ret;
+ }
+@@ -1432,7 +1446,8 @@ static void amdgpu_cs_parser_fini(struct amdgpu_cs_parser *parser)
+ 
+ 	for (i = 0; i < parser->nchunks; i++)
+ 		kvfree(parser->chunks[i].kdata);
+-	kvfree(parser->chunks);
++	if (parser->chunks != parser->stack_chunks)
++		kvfree(parser->chunks);
+ 	for (i = 0; i < parser->gang_size; ++i) {
+ 		if (parser->jobs[i])
+ 			amdgpu_job_free(parser->jobs[i]);
+-- 
+2.47.0
