@@ -41,6 +41,9 @@
 # Path to the list of used modules
 : "${_localmodcfg_path:="$XDG_DATA_HOME/modprobed-db/modprobed.db"}"
 
+# Prune unused subsystems/drivers (desktop-optimized, keeps hardware-replacement fallbacks)
+: "${_prune_unused:=yes}"
+
 
 # Use the current kernel's .config file
 # Enabling this option will use the .config of the RUNNING kernel rather than
@@ -225,6 +228,7 @@ _nv_580xx_pkg="NVIDIA-Linux-x86_64-${_nv_580xx_ver}"
 source=(
     "https://github.com/CachyOS/linux/releases/download/${_srcname}/${_srcname}.tar.gz"{,.asc}
     "config"
+    "prune-config.sh"
     "0001-drm-amd-display-add-RGBA8888-surface-pixel-format-su.patch"
     "0002-drm-amd-display-fix-DCE-crossbar-for-RGBA8888-BGRA88.patch"
     "0003-drm-amdgpu-fast-path-enforce-isolation-checks.patch"
@@ -509,6 +513,12 @@ prepare() {
             warning "Aborting!"
             exit
         fi
+    fi
+
+    ### Prune unused subsystems/drivers while preserving hardware-replacement support
+    if [ "$_prune_unused" = "yes" ]; then
+        echo "Pruning unused kernel modules via prune-config.sh..."
+        bash ../prune-config.sh
     fi
 
     ### Optionally load needed modules for the make localmodconfig
@@ -900,6 +910,7 @@ done
 b2sums=('ecfed7f5cef61be6de6b21d0c19100f978a7e6350731ae4a28c02d0d0613f16ecbec3ed1bd0c5bb05c7d119cfc22687f6a9b00d11672150eb96ff8cb070e35f3'
         'SKIP'
         '8c3d46ba9f6b83ca27a796374841254f02bd4600f58a78a9a07b88719996c3e546569cebab39611fc438ddb844aa54aa8968aed471acfa3530ae7c5eee19eea5'
+        '3215c2a795cd2b289031d45c3e7689ab00a6dfcd2697e26f27a8a7d2e8c1892cde472ca693130290c615416877b5cde2f675a1430d317f1df92fd96ede7ee408'
         '7fe423d183bd1a73bb94e14ea28f3e181edb06a26c891d25215a57075078953468c5867625b880d0ac8c6c07f8c2385c4e24d95c1a5567e89552f2679a50fd64'
         '7f0808cae778efadb021e94eaebad3226a19ce328f5463c3c77537ffaa04f60f68c15dfbd997aa1a72f801c62b25bd77295bf09269e78b77a6412d0c77ddb119'
         'c7b46162b542f91f0b6ec4dca65e92bea8859fe3e10bf1fbfb5dc7be10e3d1fbd4fce23e1ded58483253e3e990bb9f4488370902450db60769c71db7642e0f50'
