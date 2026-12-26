@@ -225,6 +225,8 @@ _nv_580xx_pkg="NVIDIA-Linux-x86_64-${_nv_580xx_ver}"
 source=(
     "https://github.com/CachyOS/linux/releases/download/${_srcname}/${_srcname}.tar.gz"{,.asc}
     "config"
+    "0001-drm-amd-display-add-RGBA8888-surface-pixel-format-su.patch"
+    "0002-drm-amd-display-fix-DCE-crossbar-for-RGBA8888-BGRA88.patch"
 )
 validpgpkeys=(
   E18447AC260021D31F3FF6C4C8A2A4774B8B63C4  # Eric Naim <dnaim@cachyos.org>
@@ -517,8 +519,8 @@ prepare() {
 
     ### Rewrite configuration
     echo "Rewrite configuration..."
-    make "${BUILD_FLAGS[@]}" prepare
     yes "" | make "${BUILD_FLAGS[@]}" config >/dev/null
+    make "${BUILD_FLAGS[@]}" prepare
     diff -u ../config .config || :
 
     ### Prepared version
@@ -885,4 +887,6 @@ done
 b2sums=('ecfed7f5cef61be6de6b21d0c19100f978a7e6350731ae4a28c02d0d0613f16ecbec3ed1bd0c5bb05c7d119cfc22687f6a9b00d11672150eb96ff8cb070e35f3'
         'SKIP'
         '8c3d46ba9f6b83ca27a796374841254f02bd4600f58a78a9a07b88719996c3e546569cebab39611fc438ddb844aa54aa8968aed471acfa3530ae7c5eee19eea5'
+        '7fe423d183bd1a73bb94e14ea28f3e181edb06a26c891d25215a57075078953468c5867625b880d0ac8c6c07f8c2385c4e24d95c1a5567e89552f2679a50fd64'
+        '7f0808cae778efadb021e94eaebad3226a19ce328f5463c3c77537ffaa04f60f68c15dfbd997aa1a72f801c62b25bd77295bf09269e78b77a6412d0c77ddb119'
         'cb10d76ed978235db2f7db2de8a239331cf0b1bbf0482d32a5037e3602d6f9fb10a582a719ea49d53b7c15ff465e0f1a0594e61f3b235508336c67aa13f12bb4')

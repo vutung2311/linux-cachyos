@@ -13,3 +13,5 @@
 *.run
 pkg/
 src/
+config-*
+dkms-clang.patch
