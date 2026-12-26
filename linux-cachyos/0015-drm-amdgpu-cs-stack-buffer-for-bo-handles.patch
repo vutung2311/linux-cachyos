@@ -1,0 +1,42 @@
+Subject: [PATCH] drm/amdgpu: use stack buffer for small CS BO handle arrays
+
+Avoid vmemdup_array_user()/kvfree() allocation overhead in
+amdgpu_cs_p1_bo_handles() when a submission carries up to 64 BO list
+entries (512 bytes on stack). Larger lists and invalid bo_info_size
+fall back to amdgpu_bo_create_list_entry_array().
+
+---
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+@@ -164,15 +164,27 @@
+ static int amdgpu_cs_p1_bo_handles(struct amdgpu_cs_parser *p,
+ 				   struct drm_amdgpu_bo_list_in *data)
+ {
++	struct drm_amdgpu_bo_list_entry stack_info[64];
+ 	struct drm_amdgpu_bo_list_entry *info;
+ 	struct amdgpu_bo_list *list;
+ 
+-	info = amdgpu_bo_create_list_entry_array(data);
+-	if (IS_ERR(info))
+-		return PTR_ERR(info);
++	if (data->bo_number <= ARRAY_SIZE(stack_info) &&
++	    data->bo_info_size == sizeof(*stack_info)) {
++		if (data->bo_number &&
++		    copy_from_user(stack_info,
++				   u64_to_user_ptr(data->bo_info_ptr),
++				   data->bo_number * sizeof(*stack_info)))
++			return -EFAULT;
++		info = stack_info;
++	} else {
++		info = amdgpu_bo_create_list_entry_array(data);
++		if (IS_ERR(info))
++			return PTR_ERR(info);
++	}
+ 
+ 	list = amdgpu_bo_list_create(p->adev, p->filp, info, data->bo_number);
+-	kvfree(info);
++	if (info != stack_info)
++		kvfree(info);
+ 	if (IS_ERR(list))
+ 		return PTR_ERR(list);
+ 
