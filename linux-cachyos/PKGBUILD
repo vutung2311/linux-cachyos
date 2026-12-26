@@ -237,6 +237,8 @@ source=(
     "0010-drm-amdgpu-ctx-rcu-lockless-get.patch"
     "0011-drm-amdgpu-cs-stack-arrays-for-chunks.patch"
     "0012-drm-amdgpu-ctx-skip-zero-atomic-time-add.patch"
+    "0013-drm-amdgpu-cs-stack-array-for-post-deps.patch"
+    "0014-drm-amdgpu-cs-skip-lock-on-zero-moved-bytes.patch"
 )
 validpgpkeys=(
   E18447AC260021D31F3FF6C4C8A2A4774B8B63C4  # Eric Naim <dnaim@cachyos.org>
@@ -909,4 +911,6 @@ b2sums=('ecfed7f5cef61be6de6b21d0c19100f978a7e6350731ae4a28c02d0d0613f16ecbec3ed
         '4a33ae1e8bc92ab67cae149d4c52c360957cf9773d4c901cf54552b7ed87d90edc71e213833836abe4e48bfacce60e6bd2a09ee36b52519f8590131ebe643463'
         'e07e1f8e64ab354d56c615f2c520e162e35d01a2bf70669cd27b53406778aa07c67427e3b1a814146c8dac455a7c79075054508ddfd82cf57c31b413aeb7d299'
         '5d0800f7876de0a43ff896ec910172a65a06f3f62d63a4be3e0754a0b1d813fecec4a41c39ab03b4dff603ed85594e17262a1ac0712f50e9d747f49d5d13255f'
+        'a23c361909d321f3e4587a3f005a56f2d24acbf03a31c0587c2299c1baaa00f56d9ef9a36b653b1b19dd4fe8d014ecfc94cc985e1c3a5a3f26b1db36b4c94ce2'
+        '2f79502a65226fba636786b8ca5a49d2b1e6bbad76ad2bf315d7f2303298528e72ec119d331955ac425cdc4c38c4c383182e56f2bdba13f9789b29824fc62b26'
         'cb10d76ed978235db2f7db2de8a239331cf0b1bbf0482d32a5037e3602d6f9fb10a582a719ea49d53b7c15ff465e0f1a0594e61f3b235508336c67aa13f12bb4')

@@ -1,0 +1,53 @@
+Subject: [PATCH] drm/amdgpu: use stack array for small CS post_deps
+
+Avoid kmalloc/kfree on every command submission with up to 8 syncobj or
+timeline syncobj signal post-dependencies by embedding a small stack
+array in struct amdgpu_cs_parser, matching stack_chunks[8].
+
+---
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.h
+@@ -78,6 +78,7 @@
+ 
+ 	unsigned			num_post_deps;
+ 	struct amdgpu_cs_post_dep	*post_deps;
++	struct amdgpu_cs_post_dep	stack_post_deps[8];
+ 
+ 	struct amdgpu_sync		sync;
+ };
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+@@ -567,7 +567,10 @@
+ 	if (p->post_deps)
+ 		return -EINVAL;
+ 
+-	p->post_deps = kmalloc_objs(*p->post_deps, num_deps);
++	if (num_deps <= ARRAY_SIZE(p->stack_post_deps))
++		p->post_deps = p->stack_post_deps;
++	else
++		p->post_deps = kmalloc_objs(*p->post_deps, num_deps);
+ 	p->num_post_deps = 0;
+ 
+ 	if (!p->post_deps)
+@@ -600,7 +603,10 @@
+ 	if (p->post_deps)
+ 		return -EINVAL;
+ 
+-	p->post_deps = kmalloc_objs(*p->post_deps, num_deps);
++	if (num_deps <= ARRAY_SIZE(p->stack_post_deps))
++		p->post_deps = p->stack_post_deps;
++	else
++		p->post_deps = kmalloc_objs(*p->post_deps, num_deps);
+ 	p->num_post_deps = 0;
+ 
+ 	if (!p->post_deps)
+@@ -1423,7 +1429,8 @@
+ 		drm_syncobj_put(parser->post_deps[i].syncobj);
+ 		kfree(parser->post_deps[i].chain);
+ 	}
+-	kfree(parser->post_deps);
++	if (parser->post_deps != parser->stack_post_deps)
++		kfree(parser->post_deps);
+ 
+ 	dma_fence_put(parser->fence);
+ 

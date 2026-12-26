@@ -1,0 +1,19 @@
+Subject: [PATCH] drm/amdgpu: skip mm_stats lock when no bytes were moved
+
+amdgpu_cs_report_moved_bytes() is called unconditionally on every CS
+ioctl. Return early when both num_bytes and num_vis_bytes are zero to
+avoid taking adev->mm_stats.lock on steady-state submissions.
+
+---
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+@@ -839,6 +839,9 @@
+ void amdgpu_cs_report_moved_bytes(struct amdgpu_device *adev, u64 num_bytes,
+ 				  u64 num_vis_bytes)
+ {
++	if (!num_bytes && !num_vis_bytes)
++		return;
++
+ 	spin_lock(&adev->mm_stats.lock);
+ 	adev->mm_stats.accum_us -= bytes_to_us(adev, num_bytes);
+ 	adev->mm_stats.accum_us_vis -= bytes_to_us(adev, num_vis_bytes);
