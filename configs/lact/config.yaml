@@ -33,6 +33,6 @@ gpus:
       - -6553
       - -6553
     max_memory_clock: 1266
-    voltage_offset: -70
+    voltage_offset: -85
 current_profile: null
 auto_switch_profiles: false
